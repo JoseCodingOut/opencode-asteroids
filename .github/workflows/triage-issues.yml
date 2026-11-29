@@ -1,0 +1,66 @@
+name: Triage new issues
+
+on:
+  issues:
+    types: [opened]
+
+permissions:
+  issues: write
+
+jobs:
+  triage:
+    if: github.event.issue.user.login == 'JoseCodingOut'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Label and summarize issue
+        uses: actions/github-script@v7
+        with:
+          script: |
+            const issue = context.payload.issue;
+            const body = issue.body || '';
+            const typeLabels = ['bug', 'enhancement', 'documentation', 'question'];
+            const existingType = issue.labels
+              .map(label => label.name)
+              .find(name => typeLabels.includes(name));
+            const patterns = [
+              ['bug', /\b(bug|error|fallo|falla|crash|no funciona|doesn't work|broken)\b/i],
+              ['documentation', /\b(documentation|docs|readme|documentaci[oó]n|manual)\b/i],
+              ['question', /\b(question|pregunta|duda|how|c[oó]mo|consulta)\b/i],
+              ['enhancement', /\b(enhancement|feature|mejora|nueva funci[oó]n|a[nñ]adir|agregar|implementar)\b/i],
+            ];
+            const classify = text => patterns.find(([, pattern]) => pattern.test(text))?.[0];
+            const type = existingType || classify(issue.title) || classify(body);
+
+            if (type && !existingType) {
+              await github.rest.issues.addLabels({
+                ...context.repo,
+                issue_number: issue.number,
+                labels: [type],
+              });
+            }
+
+            const review = type === 'bug'
+              ? '- [ ] Confirmar pasos para reproducir, resultado esperado y resultado obtenido.\n- [ ] Confirmar navegador y sistema operativo.'
+              : '- [ ] Confirmar el comportamiento solicitado y los criterios de aceptación.';
+            const comment = [
+              '## Revisión inicial',
+              `**Issue:** [#${issue.number}](${issue.html_url})`,
+              `**Autor:** @${issue.user.login}`,
+              `**Tipo:** ${type || 'Pendiente de clasificación manual'}`,
+              '',
+              '### Información aportada por el usuario',
+              `**Título:** ${issue.title}`,
+              '',
+              body || '_Sin descripción adicional._',
+              '',
+              '### Pendiente de revisión',
+              review,
+              '',
+              '_Comentario generado automáticamente; la descripción original no se ha modificado._',
+            ].join('\n');
+
+            await github.rest.issues.createComment({
+              ...context.repo,
+              issue_number: issue.number,
+              body: comment,
+            });
