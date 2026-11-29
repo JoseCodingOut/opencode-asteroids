@@ -475,6 +475,7 @@ function drawCannonPickup() {
 let ship, bullets, asteroids, particles;
 let score, lives, level;
 let state;      // 'playing' | 'dead' | 'gameover'
+let paused;
 let deadTimer;
 let speedPickup, speedTimer, triplePickup, tripleTimer;
 let shieldPickup, shieldHits, shieldFlash;
@@ -501,6 +502,7 @@ function initGame() {
   lives  = 3;
   level  = 1;
   state  = 'playing';
+  paused = false;
   speedTimer = 0;
   shieldHits = 0;
   shieldFlash = 0;
@@ -551,6 +553,14 @@ function killShip() {
 
 // ── Update ────────────────────────────────────────────────────────────────────
 function update(dt) {
+  // Pausa / reanudación con P (no aplica en game over)
+  if (state !== 'gameover' && pressed('KeyP')) {
+    paused = !paused;
+    // Descarta pulsaciones acumuladas para que no se ejecuten al reanudar.
+    for (const code in justPressed) justPressed[code] = false;
+  }
+  if (paused) return;
+
   speedTimer = Math.max(0, speedTimer - dt);
   shapeNameTimer = Math.max(0, shapeNameTimer - dt);
   shieldFlash = Math.max(0, shieldFlash - dt);
@@ -734,6 +744,11 @@ function draw() {
 
   if (state === 'gameover')
     drawOverlay('GAME OVER', `PUNTAJE: ${score}   —   ESPACIO PARA REINICIAR`);
+  else if (paused) {
+    ctx.fillStyle = 'rgba(0, 0, 0, 0.6)';
+    ctx.fillRect(0, 0, W, H);
+    drawOverlay('PAUSA', 'P PARA CONTINUAR');
+  }
 }
 
 // ── Loop principal ────────────────────────────────────────────────────────────
