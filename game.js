@@ -4,6 +4,7 @@ const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
 const W = 800;
 const H = 600;
+const CANNON_COLOR = '#ff9f1c';
 
 // ── Input ─────────────────────────────────────────────────────────────────────
 const keys = {};
@@ -228,18 +229,26 @@ class Ship {
   tryShoot() {
     if (this.shootCooldown > 0 || this.dead) return [];
     this.shootCooldown = 0.2;
-    const NOSE = 21;
-    const ox = this.x + Math.cos(this.angle) * NOSE;
-    const oy = this.y + Math.sin(this.angle) * NOSE;
-    if (tripleTimer > 0) {
-      const SPREAD = 0.15;
-      return [
-        new Bullet(ox, oy, this.angle),
-        new Bullet(ox, oy, this.angle - SPREAD),
-        new Bullet(ox, oy, this.angle + SPREAD),
-      ];
+    const NOSE   = 21;
+    const OFFSET = 7;   // separación lateral de los cañones
+    const SPREAD = 0.15;
+    // Con el segundo cañón se dispara desde la izquierda y la derecha.
+    const offsets = dualCannon ? [-OFFSET, OFFSET] : [0];
+    const shots = [];
+    for (const off of offsets) {
+      const ox = this.x + Math.cos(this.angle) * NOSE - Math.sin(this.angle) * off;
+      const oy = this.y + Math.sin(this.angle) * NOSE + Math.cos(this.angle) * off;
+      if (tripleTimer > 0) {
+        shots.push(
+          new Bullet(ox, oy, this.angle),
+          new Bullet(ox, oy, this.angle - SPREAD),
+          new Bullet(ox, oy, this.angle + SPREAD),
+        );
+      } else {
+        shots.push(new Bullet(ox, oy, this.angle));
+      }
     }
-    return [new Bullet(ox, oy, this.angle)];
+    return shots;
   }
 
   draw() {
@@ -263,6 +272,18 @@ class Ship {
       ctx.lineTo(shape.verts[i][0], shape.verts[i][1]);
     ctx.closePath();
     ctx.stroke();
+
+    // Cañones laterales (izquierdo y derecho) tras recoger el pickup
+    if (dualCannon) {
+      ctx.strokeStyle = CANNON_COLOR;
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(16, -7);
+      ctx.lineTo(23, -7);
+      ctx.moveTo(16, 7);
+      ctx.lineTo(23, 7);
+      ctx.stroke();
+    }
 
     // Llama del propulsor
     if (this.thrusting && Math.random() > 0.35) {
@@ -421,6 +442,35 @@ function drawTriplePickup() {
   ctx.fillText('T', triplePickup.x, triplePickup.y + 5);
 }
 
+// ── Segundo cañón pickup ──────────────────────────────────────────────────────
+function spawnCannonPickup() {
+  let x, y;
+  do {
+    x = rand(30, W - 30);
+    y = rand(40, H - 30);
+  } while (
+    Math.hypot(x - W / 2, y - H / 2) < 130 ||
+    (speedPickup  && Math.hypot(x - speedPickup.x,  y - speedPickup.y)  < 60) ||
+    (shieldPickup && Math.hypot(x - shieldPickup.x, y - shieldPickup.y) < 60) ||
+    (triplePickup && Math.hypot(x - triplePickup.x, y - triplePickup.y) < 60)
+  );
+  // Permanece en pantalla entre 5 y 10 segundos.
+  cannonPickup = { x, y, radius: 12, ttl: rand(5, 10) };
+}
+
+function drawCannonPickup() {
+  if (!cannonPickup) return;
+  ctx.strokeStyle = CANNON_COLOR;
+  ctx.fillStyle = CANNON_COLOR;
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cannonPickup.x, cannonPickup.y, cannonPickup.radius, 0, Math.PI * 2);
+  ctx.stroke();
+  ctx.font = 'bold 14px monospace';
+  ctx.textAlign = 'center';
+  ctx.fillText('C', cannonPickup.x, cannonPickup.y + 5);
+}
+
 // ── Estado del juego ──────────────────────────────────────────────────────────
 let ship, bullets, asteroids, particles;
 let score, lives, level;
@@ -428,6 +478,7 @@ let state;      // 'playing' | 'dead' | 'gameover'
 let deadTimer;
 let speedPickup, speedTimer, triplePickup, tripleTimer;
 let shieldPickup, shieldHits, shieldFlash;
+let cannonPickup, dualCannon;
 
 function spawnAsteroids(count) {
   const SAFE_DIST = 130;
@@ -454,10 +505,12 @@ function initGame() {
   shieldHits = 0;
   shieldFlash = 0;
   tripleTimer = 0;
+  dualCannon = false;
   spawnAsteroids(4);
   spawnSpeedPickup();
   spawnShieldPickup();
   spawnTriplePickup();
+  spawnCannonPickup();
 }
 
 function nextLevel() {
@@ -469,6 +522,7 @@ function nextLevel() {
   spawnSpeedPickup();
   spawnShieldPickup();
   spawnTriplePickup();
+  spawnCannonPickup();
 }
 
 function explode(x, y, count = 8) {
@@ -501,6 +555,10 @@ function update(dt) {
   shapeNameTimer = Math.max(0, shapeNameTimer - dt);
   shieldFlash = Math.max(0, shieldFlash - dt);
   tripleTimer = Math.max(0, tripleTimer - dt);
+  if (cannonPickup) {
+    cannonPickup.ttl -= dt;
+    if (cannonPickup.ttl <= 0) cannonPickup = null;
+  }
   if (state === 'gameover') {
     if (pressed('Space')) initGame();
     if (pressed('KeyC')) cycleShape();
@@ -538,6 +596,10 @@ function update(dt) {
   if (triplePickup && dist(ship, triplePickup) < ship.radius + triplePickup.radius) {
     tripleTimer = 5;
     triplePickup = null;
+  }
+  if (cannonPickup && dist(ship, cannonPickup) < ship.radius + cannonPickup.radius) {
+    dualCannon = true;
+    cannonPickup = null;
   }
   bullets.forEach(b => b.update(dt));
   asteroids.forEach(a => a.update(dt));
@@ -616,19 +678,19 @@ function drawHUD() {
   ctx.textAlign = 'center';
   ctx.fillText(`NIVEL ${level}`, W / 2, 26);
 
-  if (speedTimer > 0) {
-    ctx.fillStyle = '#00dfff';
-    ctx.fillText(`SPEED ${Math.ceil(speedTimer)}s`, W / 2, 48);
-  }
-  if (tripleTimer > 0) {
-    ctx.fillStyle = '#ff4dff';
-    ctx.fillText(`TRIPLE ${Math.ceil(tripleTimer)}s`, W / 2, 70);
-  }
-
-  if (shieldHits > 0) {
-    ctx.fillStyle = '#7dff5a';
-    ctx.fillText(`ESCUDO x${shieldHits}`, W / 2, speedTimer > 0 ? 68 : 48);
-  }
+  const status = [];
+  if (speedTimer > 0)
+    status.push({ text: `SPEED ${Math.ceil(speedTimer)}s`, color: '#00dfff' });
+  if (tripleTimer > 0)
+    status.push({ text: `TRIPLE ${Math.ceil(tripleTimer)}s`, color: '#ff4dff' });
+  if (shieldHits > 0)
+    status.push({ text: `ESCUDO x${shieldHits}`, color: '#7dff5a' });
+  if (dualCannon)
+    status.push({ text: 'CAÑÓN x2', color: CANNON_COLOR });
+  status.forEach((s, i) => {
+    ctx.fillStyle = s.color;
+    ctx.fillText(s.text, W / 2, 48 + i * 22);
+  });
 
   for (let i = 0; i < lives; i++)
     drawLifeIcon(W - 16 - i * 22, 18);
@@ -665,6 +727,7 @@ function draw() {
   drawSpeedPickup();
   drawShieldPickup();
   drawTriplePickup();
+  drawCannonPickup();
   ship.draw();
 
   drawHUD();
