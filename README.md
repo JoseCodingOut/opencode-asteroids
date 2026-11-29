@@ -29,6 +29,7 @@ Luego visita `http://localhost:3000`.
 | `←` `→`   | Rotar nave |
 | `↑`       | Propulsar  |
 | `Espacio` | Disparar   |
+| `P`       | Pausar / reanudar |
 
 ## Puntuación
 
@@ -45,3 +46,4 @@ Luego visita `http://localhost:3000`.
 - Estrellas fugaces con un 20 % de probabilidad por asteroide grande al aparecer; conservan su puntuación y estallan como fuegos artificiales sin dividirse
 - Partículas de explosión al destruir asteroides
 - Un Speed por nivel: tócalo para duplicar la aceleración durante 30 segundos
+- Pausa con `P`: congela la partida y los temporizadores hasta reanudar
