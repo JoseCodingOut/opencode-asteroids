@@ -2,7 +2,7 @@
 
 const canvas = document.getElementById('canvas');
 const ctx = canvas.getContext('2d');
-const W = 800;
+const W = 1000;
 const H = 600;
 const CANNON_COLOR = '#ff9f1c';
 
